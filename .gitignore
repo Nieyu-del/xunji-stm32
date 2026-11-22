@@ -1,0 +1,21 @@
+# 编译产物
+build/
+Debug/
+Release/
+*.o
+*.d
+*.elf
+*.bin
+*.hex
+*.map
+
+# IDE / 编辑器
+.vscode/
+.idea/
+*.uvguix*
+*.uvoptx
+
+# 系统
+Thumbs.db
+desktop.ini
+.DS_Store
