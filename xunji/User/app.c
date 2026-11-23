@@ -185,14 +185,20 @@ void App_SpeedTick(void)
         float out;
 
 #if APP_OPEN_LOOP
-        /* 开环调试：不跑 PI，直接把逆解目标送电机。
-         * 用来验四个轮子的转向，以及实测「满速时每 5ms 数到几个脉冲」。 */
+        /* 开环调试：不跑 PI，也不走速度缩放，直接把逆解目标送电机。
+         * 用来验四个轮子的转向，以及实测「满速时每 5ms 数到几个脉冲」。
+         * 标定必须走原始量程，所以这里刻意不加 APP_SPEED_SCALE。 */
         (void)measured;
         out = (float)s_wheel_cmd[i];
 #else
+        /* 全局速度系数：把指令整体缩小到当前供电电压合适的水平。
+         * 先算出缩放后的 cmd，前馈和 target 都用它，两者天然同尺度 ——
+         * 这样一来 app_config.h 里那两个注释（前馈、死区补偿）就不用跟着改。 */
+        float cmd = (float)s_wheel_cmd[i] * APP_SPEED_SCALE;
+
         /* 目标：把 ±APP_WHEEL_CMD_MAX 的轮子目标，换算成「这 5ms 该数到多少脉冲」。
          * APP_FULL_PULSES_PER_TICK 必须实测定，见 README。 */
-        float target = (float)s_wheel_cmd[i]
+        float target = cmd
                      * APP_FULL_PULSES_PER_TICK / (float)APP_WHEEL_CMD_MAX;
 
         /* 前馈：轮速指令本身就是「该给多少占空比」，直接拿来当基准，
@@ -207,17 +213,16 @@ void App_SpeedTick(void)
          *
          * 前馈不依赖 APP_FULL_PULSES_PER_TICK 标定：cmd 单位和输出单位同量纲。
          * 代价：KP 必须同时降下来（12→3），否则起步第一拍会冲过头。 */
-        out = (float)s_wheel_cmd[i]
-            + PI_Update(&s_pi[i], target, (float)measured);
+        out = cmd + PI_Update(&s_pi[i], target, (float)measured);
 
         /* 前馈 + PI 可能超过执行器量程，这里兜底。 */
         if (out >  APP_PI_OUT_MAX) out =  APP_PI_OUT_MAX;
         if (out < -APP_PI_OUT_MAX) out = -APP_PI_OUT_MAX;
 #endif
 
-        s_dbg_target[i] = s_wheel_cmd[i];
+        s_dbg_target[i] = s_wheel_cmd[i];   /* 缩放前的原始指令，不是实际执行值 */
         s_dbg_pulses[i] = measured;
-        s_dbg_out[i]    = out;
+        s_dbg_out[i]    = out;              /* 这个才是真正送进 Motor_Set 的 */
 
         Motor_Set(i, (int16_t)out);
     }
