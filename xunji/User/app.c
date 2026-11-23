@@ -194,7 +194,25 @@ void App_SpeedTick(void)
          * APP_FULL_PULSES_PER_TICK 必须实测定，见 README。 */
         float target = (float)s_wheel_cmd[i]
                      * APP_FULL_PULSES_PER_TICK / (float)APP_WHEEL_CMD_MAX;
-        out = PI_Update(&s_pi[i], target, (float)measured);
+
+        /* 前馈：轮速指令本身就是「该给多少占空比」，直接拿来当基准，
+         * PI 只负责修残差（标定误差、负载变化、死区补偿没补准的部分）。
+         *
+         * 加之前 PI 是从 0 开始「猜」，全靠积分慢慢爬到位的：
+         *   cmd=35 → target 1.4 脉冲，起步 P 只给 12×1.4=16.8（11% 占空比），
+         *   而要到 1.4 需要约 38（25%）。差值靠积分爬，实测要 1.1 秒。
+         *   这期间 K230 已经发了 19 次新指令 —— 慢轮永远在追过时的目标，
+         *   而快轮（cmd=125）起步就给到 60，立刻转起来。
+         *   肉眼就是「只有一边在转，另一边不动」。
+         *
+         * 前馈不依赖 APP_FULL_PULSES_PER_TICK 标定：cmd 单位和输出单位同量纲。
+         * 代价：KP 必须同时降下来（12→3），否则起步第一拍会冲过头。 */
+        out = (float)s_wheel_cmd[i]
+            + PI_Update(&s_pi[i], target, (float)measured);
+
+        /* 前馈 + PI 可能超过执行器量程，这里兜底。 */
+        if (out >  APP_PI_OUT_MAX) out =  APP_PI_OUT_MAX;
+        if (out < -APP_PI_OUT_MAX) out = -APP_PI_OUT_MAX;
 #endif
 
         s_dbg_target[i] = s_wheel_cmd[i];

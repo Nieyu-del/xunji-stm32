@@ -101,6 +101,8 @@ void Motor_Set(uint8_t idx, int16_t cmd)
     int32_t c = cmd;
     uint32_t arr;
     uint32_t ccr;
+    uint32_t dead_ccr;
+    int32_t mag;
 
     if (idx >= 4) return;
 
@@ -112,10 +114,28 @@ void Motor_Set(uint8_t idx, int16_t cmd)
      * 编码器数到的脉冲符号自然就对上了。 */
     if (s_dir[idx].flip) c = -c;
 
-    /* 目标值 ±APP_WHEEL_CMD_MAX 映射到 PWM 占空比 0 ~ ARR。
-     * 用运行时读 ARR，CubeMX 里改 PWM 频率不用回来改代码。 */
+    /* 目标值 ±APP_WHEEL_CMD_MAX 映射到 PWM 占空比 DEAD ~ ARR（含死区补偿）。
+     * 用运行时读 ARR，CubeMX 里改 PWM 频率不用回来改代码。
+     *
+     * 补偿公式：ccr = DEAD_CCR + |c| × (arr − DEAD_CCR) / APP_WHEEL_CMD_MAX
+     *   意思是「先把死区那一截垫掉，剩下的按比例分」：
+     *     |c| = 0     → 0（下面走制动，不给残余占空比）
+     *     |c| = MAX   → arr（满占空比，和补偿前一致）
+     * 补偿前 c 与占空比成正比，但扣掉固定死区后，有效驱动与 c 不再成正比：
+     * 慢轮损失的比例远大于快轮，差速被放大（详见 app_config.h 的
+     * APP_MOTOR_DEAD_PCT 注释）。补偿后有效驱动与 c 严格成正比。 */
     arr = APP_PWM_TIM->Instance->ARR;
-    ccr = (uint32_t)((c < 0 ? -c : c) * (int32_t)arr / APP_WHEEL_CMD_MAX);
+    dead_ccr = arr * APP_MOTOR_DEAD_PCT / 100u;
+    /* 防呆：DEAD_PCT 若被误配成 >=100，(arr - dead_ccr) 会无符号下溢成天文数字，
+     * 后面除法再溢出，占空比直接乱掉。配置错时退化成「几乎满占空比」。 */
+    if (dead_ccr >= arr) dead_ccr = arr - 1u;
+    mag = (c < 0) ? -c : c;
+    if (mag == 0) {
+        ccr = 0;
+    } else {
+        ccr = dead_ccr
+            + (uint32_t)(mag * (int32_t)(arr - dead_ccr) / APP_WHEEL_CMD_MAX);
+    }
     __HAL_TIM_SET_COMPARE(APP_PWM_TIM, s_channel[idx], ccr);
 
     if (c > 0)       set_dir(idx, 0, 1);   /* 正转 */
