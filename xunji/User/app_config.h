@@ -209,8 +209,19 @@ extern TIM_HandleTypeDef  htim4;
 #define APP_FULL_PULSES_PER_TICK   6.0f
 #define APP_PI_KP                  12.0f
 #define APP_PI_KI                  0.3f
-#define APP_PI_IMAX                300.0f
-#define APP_PI_OUT_MAX             300.0f
+/* 这两个数必须满足两条约束，缺一条都会变成隐性故障：
+ *
+ * ① OUT_MAX 必须等于执行器量程 APP_WHEEL_CMD_MAX（150）。
+ *    2026-11-23 之前是 300，而 Motor_Set 在 150 就截断——PI 输出 200 时
+ *    以为自己给了 67% 占空比，实际早就是 100%。多出来的那半量程是死的，
+ *    而且 PI 不知道自己饱和，积分照攒不误。
+ *
+ * ② KI × IMAX 必须 ≥ OUT_MAX，否则积分项自己撑不满输出。
+ *    旧值 0.3 × 300 = 90，只有上限的 60%：稳态时 err→0，输出全靠 P 项硬顶，
+ *    误差永远消不掉，变成约 20% 的恒差（发 100 和发 90 一样快）。
+ *    现在 0.3 × 500 = 150 = OUT_MAX，积分一项就能顶到满输出。 */
+#define APP_PI_IMAX                500.0f
+#define APP_PI_OUT_MAX             150.0f
 
 /* 调试开关：1 = 绕过四个速度环，直接把逆解结果送给电机（开环）。
  * 只在「验电机方向」和「标定 APP_FULL_PULSES_PER_TICK」时打开，
