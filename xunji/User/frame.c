@@ -59,8 +59,9 @@ static void parse_line(uint32_t now_ms)
     p = e + 1;
     if (!parse_int(p, &e, &c) || *e != '\0') { s_info.bad_frames++; return; }
 
-    /* 三个数统一限到 ±100。K230 侧已经限过一次，这里再兜一层，
-     * 防止传输错字节导致轮子突然满速。 */
+    /* 三个数统一限到 ±APP_CMD_MAX（150）。K230 侧已经限过一次，这里再兜一层，
+     * 防止传输错字节导致轮子突然满速。注意这是「传输层」的量程，不是执行器
+     * 量程 —— 逆解之后还有 APP_WHEEL_CMD_MAX 和速度环的 APP_PI_OUT_MAX 两道。 */
     s_info.vx = clamp_cmd(a);
     s_info.vy = clamp_cmd(b);
     s_info.w  = clamp_cmd(c);

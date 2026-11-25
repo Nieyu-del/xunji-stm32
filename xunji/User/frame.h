@@ -15,9 +15,10 @@ extern "C" {
  * ========================================================================== */
 
 typedef struct {
-    int16_t  vx;            /* 横移执行量，±100 */
-    int16_t  vy;            /* 固定前进值，正常恒为 100，停车为 0 */
-    int16_t  w;             /* 转向执行量，±100 */
+    int16_t  vx;            /* 横移执行量，±APP_CMD_MAX */
+    int16_t  vy;            /* 前进量，K230 侧在 FWD_MIN..FORWARD(87..115) 之间动态给，
+                             * 停车为 0 */
+    int16_t  w;             /* 转向执行量，±APP_CMD_MAX */
     uint32_t good_frames;   /* 成功解析的行数 */
     uint32_t bad_frames;    /* 丢掉的行数（帧头错、格式错、超长） */
 } Frame_Info_t;
